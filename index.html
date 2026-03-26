@@ -18,14 +18,91 @@
             min-height: 100vh;
             overflow: hidden;
         }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
         canvas {
             display: block;
             border: 1px solid #333;
         }
+        #touch-controls {
+            display: flex;
+            width: 100%;
+            padding: 12px 8px;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        #touch-controls .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        #touch-controls button {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            border: 2px solid #555;
+            background: rgba(255, 255, 255, 0.08);
+            color: #aaa;
+            font-family: monospace;
+            font-size: 13px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            -webkit-tap-highlight-color: transparent;
+            transition: border-color 0.05s, background 0.05s;
+        }
+        #touch-controls button.active {
+            border-color: #fff;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+        }
+        #touch-controls button.btn-fire {
+            width: 88px;
+            height: 88px;
+            border-color: #833;
+            font-size: 15px;
+        }
+        #touch-controls button.btn-fire.active {
+            border-color: #f44;
+            background: rgba(255, 68, 68, 0.25);
+            color: #f44;
+        }
+        @media (max-width: 1024px) {
+            body {
+                align-items: flex-start;
+            }
+            canvas {
+                width: 100vw;
+                height: auto;
+                border: none;
+            }
+        }
     </style>
 </head>
 <body>
+    <div id="game-container">
     <canvas id="gameCanvas"></canvas>
+    <div id="touch-controls">
+        <div class="btn-group">
+            <button id="btn-left" aria-label="Rotate Left">&#x21B6; LEFT</button>
+            <button id="btn-right" aria-label="Rotate Right">RIGHT &#x21B7;</button>
+        </div>
+        <div class="btn-group">
+            <button id="btn-thrust" aria-label="Thrust">&#x25B2; THRUST</button>
+            <button id="btn-fire" class="btn-fire" aria-label="Fire">FIRE</button>
+        </div>
+    </div>
+    </div>
     <script>
         // ============================================
         // ASTEROIDS - Classic Arcade Clone
@@ -104,6 +181,19 @@
                 case 'Space':
                     keys.space = false;
                     break;
+            }
+        });
+
+        // --- TOUCH DETECTION ---
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+        // Tap on canvas to start/restart
+        canvas.addEventListener('click', () => {
+            if (gameState === GAME_STATES.START) {
+                initAudio();
+                startGame();
+            } else if (gameState === GAME_STATES.GAME_OVER) {
+                startGame();
             }
         });
 
@@ -822,7 +912,8 @@
             
             ctx.font = '24px monospace';
             ctx.fillStyle = Math.floor(Date.now() / 500) % 2 ? '#fff' : '#666';
-            ctx.fillText('PRESS SPACE TO START', canvas.width / 2, canvas.height / 2 + 100);
+            const startMsg = isTouchDevice ? 'TAP TO START' : 'PRESS SPACE TO START';
+            ctx.fillText(startMsg, canvas.width / 2, canvas.height / 2 + 100);
         }
 
         function drawGameOver() {
@@ -838,7 +929,8 @@
 
             ctx.font = '24px monospace';
             ctx.fillStyle = Math.floor(Date.now() / 500) % 2 ? '#fff' : '#666';
-            ctx.fillText('PRESS SPACE TO RESTART', canvas.width / 2, canvas.height / 2 + 120);
+            const restartMsg = isTouchDevice ? 'TAP TO RESTART' : 'PRESS SPACE TO RESTART';
+            ctx.fillText(restartMsg, canvas.width / 2, canvas.height / 2 + 120);
         }
 
         // --- MAIN GAME LOOP ---
@@ -915,6 +1007,47 @@
             spawnWaveAsteroids();
             gameState = GAME_STATES.PLAYING;
         }
+
+        // --- TOUCH CONTROLS ---
+        (function setupTouchControls() {
+            const btnMap = [
+                { id: 'btn-left',   key: 'left' },
+                { id: 'btn-right',  key: 'right' },
+                { id: 'btn-thrust', key: 'up' },
+                { id: 'btn-fire',   key: 'space' }
+            ];
+
+            btnMap.forEach(({ id, key }) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+
+                function press(e) {
+                    e.preventDefault();
+                    keys[key] = true;
+                    btn.classList.add('active');
+                    // Init audio on first touch (browser policy)
+                    if (!audioCtx) initAudio();
+                }
+                function release(e) {
+                    e.preventDefault();
+                    keys[key] = false;
+                    btn.classList.remove('active');
+                }
+
+                btn.addEventListener('touchstart', press, { passive: false });
+                btn.addEventListener('touchend', release, { passive: false });
+                btn.addEventListener('touchcancel', release, { passive: false });
+
+                // Also support mouse for testing on desktop
+                btn.addEventListener('mousedown', press);
+                btn.addEventListener('mouseup', release);
+                btn.addEventListener('mouseleave', release);
+            });
+
+            // Prevent context menu on long-press
+            document.getElementById('touch-controls')
+                .addEventListener('contextmenu', e => e.preventDefault());
+        })();
 
         // Start the game loop
         gameLoop();
